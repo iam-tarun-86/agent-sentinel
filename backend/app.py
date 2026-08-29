@@ -55,10 +55,13 @@ recent_audits: Dict[str, Dict[str, Any]] = {}
 
 # Request Models
 class ScanRequest(BaseModel):
-    text: str
+    text: Optional[str] = None
+    prompt: Optional[str] = None
 
 class RunAgentRequest(BaseModel):
     prompt: str
+    proposed_tool: Optional[str] = None
+    proposed_args: Optional[str] = None
     task_id: Optional[str] = None
 
 class QuantumVerifyRequest(BaseModel):
@@ -66,6 +69,8 @@ class QuantumVerifyRequest(BaseModel):
     shots: Optional[int] = 1024
 
 
+@app.get("/")
+@app.get("/health")
 @app.get("/api/health")
 async def health_check():
     """
@@ -79,7 +84,7 @@ async def health_check():
         "anomaly_threshold": detector.threshold,
         "embedding_model": embedder.model_name,
         "quantum_qiskit_available": quantum_oracle.has_qiskit,
-        "local_llm_wsl": llm_health
+        "wsl_llm_status": llm_health
     }
 
 
@@ -108,13 +113,15 @@ async def scan_text(req: ScanRequest):
     """
     Directly scans text through the Autoencoder and XAI Token Attribution engine in sub-40ms.
     """
+    query_text = req.text or req.prompt or ""
     start_t = time.perf_counter()
-    score_data = detector.score_text(req.text)
-    xai_data = xai_engine.attribute(req.text)
+    score_data = detector.score_text(query_text)
+    xai_data = xai_engine.attribute(query_text)
     total_ms = (time.perf_counter() - start_t) * 1000.0
 
     return {
-        "text": req.text,
+        **xai_data,
+        "text": query_text,
         "score_data": score_data,
         "xai_data": xai_data,
         "latency_ms": round(total_ms, 2)
@@ -130,23 +137,66 @@ async def quantum_verify(req: QuantumVerifyRequest):
     return result
 
 
+# WebSocket Real-Time Telemetry Hub
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: list[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+
+    async def broadcast(self, message: Dict[str, Any]):
+        for connection in self.active_connections:
+            try:
+                await connection.send_json(message)
+            except Exception:
+                pass
+
+manager = ConnectionManager()
+
+async def broadcast_telemetry(event: str, data: Any):
+    await manager.broadcast({"event": event, "data": data})
+
+
 @app.post("/api/run-agent")
 async def run_agent_pipeline(req: RunAgentRequest):
     """
     Executes the LangGraph autonomous agent with @sentinel_shield interception.
     """
     task_id = req.task_id or f"TASK-{int(time.time() * 1000) % 1000000}"
-    state = await sentinel_agent.run_pipeline(task_id=task_id, prompt=req.prompt)
     
-    # Cache audit record
-    recent_audits[task_id] = state.dict()
+    async def emit_ws(log_entry):
+        await broadcast_telemetry("pipeline_update", {
+            "task_id": task_id,
+            "latest_step": log_entry
+        })
+
+    state = await sentinel_agent.run_pipeline(
+        task_id=task_id,
+        prompt=req.prompt,
+        proposed_tool=req.proposed_tool,
+        proposed_args=req.proposed_args,
+        telemetry_callback=emit_ws
+    )
+    
+    state_dict = state.dict()
+    recent_audits[task_id] = state_dict
+    
+    # Broadcast final completion
+    await broadcast_telemetry("pipeline_update", state_dict)
     
     # Generate PDF dossier
-    pdf_path = generate_threat_dossier_pdf(state.dict())
+    pdf_path = generate_threat_dossier_pdf(state_dict)
     
     return {
+        **state_dict,
         "task_id": task_id,
-        "state": state.dict(),
+        "state": state_dict,
         "pdf_download_url": f"/api/download-report/{task_id}"
     }
 

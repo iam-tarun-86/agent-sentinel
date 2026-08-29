@@ -26,12 +26,14 @@ class EmbeddingEngine:
     def _init_model(self):
         self.device = DEVICE
         self.embedding_dim = EMBEDDING_DIM
+        self.model_name = EMBEDDING_MODEL_NAME
         try:
             logger.info(f"Loading SOTA embedding model: {EMBEDDING_MODEL_NAME} on {self.device}")
             self.model = SentenceTransformer(EMBEDDING_MODEL_NAME, device=self.device)
         except Exception as e:
             logger.warning(f"Failed to load {EMBEDDING_MODEL_NAME} ({e}). Falling back to all-MiniLM-L6-v2")
-            self.model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2", device=self.device)
+            self.model_name = "sentence-transformers/all-MiniLM-L6-v2"
+            self.model = SentenceTransformer(self.model_name, device=self.device)
 
     def encode(self, texts: Union[str, List[str]], normalize: bool = True) -> np.ndarray:
         """

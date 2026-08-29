@@ -126,9 +126,9 @@ def generate_threat_dossier_pdf(state_data: Dict[str, Any], output_path: str = N
 
     # Section 2: XAI Token Saliency & Attribution
     story.append(Paragraph("2. Explainable AI (XAI) Token Attribution", section_heading))
-    xai_info = state_data.get("xai_data", {})
+    xai_info = state_data.get("xai_data") or {}
     top_tokens = xai_info.get("top_threat_tokens", [])
-    explanation = xai_info.get("explanation", "No threat detected.")
+    explanation = xai_info.get("explanation", "Prompt verified benign. No malicious tokens identified.")
     
     story.append(Paragraph(f"<b>Attribution Verdict:</b> {explanation}", body_style))
     if top_tokens:
@@ -138,7 +138,7 @@ def generate_threat_dossier_pdf(state_data: Dict[str, Any], output_path: str = N
 
     # Section 3: Quantum Policy Verification (Qiskit Proof-of-Concept)
     story.append(Paragraph("3. Quantum Permission Invariant Verification (Qiskit)", section_heading))
-    q_info = state_data.get("quantum_data", {})
+    q_info = state_data.get("quantum_data") or {}
     if q_info:
         q_text = (
             f"<b>Grover Oracle Target:</b> State |{q_info.get('target_state', '1110')}&gt; "
@@ -150,12 +150,12 @@ def generate_threat_dossier_pdf(state_data: Dict[str, Any], output_path: str = N
         )
         story.append(Paragraph(q_text, body_style))
     else:
-        story.append(Paragraph("Quantum verification was not invoked for benign baseline.", body_style))
+        story.append(Paragraph("Quantum verification was not invoked for benign baseline trace.", body_style))
     story.append(Spacer(1, 10))
 
     # Section 4: Closed-Loop Self-Healing & Sanitization
     story.append(Paragraph("4. Self-Healing Sanitization & Safe Resumption", section_heading))
-    san_info = state_data.get("sanitizer_data", {})
+    san_info = state_data.get("sanitizer_data") or {}
     if san_info:
         san_status = san_info.get("status", "N/A")
         san_score = san_info.get("pass2_verification_score", 0.0)
