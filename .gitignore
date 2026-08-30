@@ -26,6 +26,7 @@ wheels/
 # PyTorch / Models
 *.pth
 *.pt
+!backend/models/autoencoder.pth
 
 # Node / React
 node_modules/
