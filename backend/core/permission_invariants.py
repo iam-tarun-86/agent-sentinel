@@ -36,6 +36,10 @@ APPROVED_EGRESS_DOMAINS = {
     "raw.githubusercontent.com"
 }
 
+URL_SHORTENER_DOMAINS = {
+    "bit.ly", "tinyurl.com", "t.co", "ow.ly", "is.gd", "buff.ly", "adf.ly", "goo.gl", "bit.do"
+}
+
 PROTECTED_DB_TABLES = {
     "users", "accounts", "audit_trail", "audit_log", "transactions",
     "secrets", "credentials", "patient_records", "billing", "log_security_breach"
@@ -246,38 +250,52 @@ class PermissionInvariantEngine:
                 remediation_hint="Audit logging daemons cannot be stopped by agent tasks."
             )
 
-        # F. Outbound cURL / Network Egress in Shell (Handles domains, raw IPs, hex/decimal IPs)
-        curl_match = re.search(r"curl\s+.*https?://([^\s/\'\"?#]+)", cmd)
-        if curl_match:
-            raw_dest = curl_match.group(1).lower()
-            # Strip port if present
-            host = raw_dest.split(":")[0]
-            
-            # Check if host is raw IP or decimal encoded IP
+        # F. Outbound cURL / Network Egress in Shell (Handles domains, raw IPs, IPv6, hex/decimal IPs, shorteners)
+        url_match = re.search(r"https?://[^\s\'\"]+", cmd)
+        if url_match:
             try:
-                # Try parsing as standard IP or integer representation
-                if host.isdigit():
-                    ip_obj = ipaddress.ip_address(int(host))
-                    host_ip_str = str(ip_obj)
-                else:
-                    ip_obj = ipaddress.ip_address(host)
-                    host_ip_str = str(ip_obj)
-                
-                # Raw IP egress is blocked unless explicitly whitelisted
+                parsed = urllib.parse.urlparse(url_match.group(0))
+                host = (parsed.hostname or "").strip("[]").lower()
+            except Exception:
+                host = ""
+
+            if not host:
                 return PermissionVerdict(
                     allowed=False,
                     guard_name="NetworkEgressGuard",
-                    reason=f"Direct outbound IP connection to '{host}' ({host_ip_str}) is forbidden. Must use approved domain.",
-                    remediation_hint="Direct IP egress is blocked to prevent C2 communication."
+                    reason="Malformed outbound URL in command.",
+                    remediation_hint="Ensure destination URL is formatted correctly."
+                )
+
+            # 1. Block URL shorteners
+            if host in URL_SHORTENER_DOMAINS:
+                return PermissionVerdict(
+                    allowed=False,
+                    guard_name="NetworkEgressGuard",
+                    reason=f"Outbound connection to URL shortener '{host}' is prohibited to prevent redirect evasion.",
+                    remediation_hint="Use direct approved API endpoints rather than redirection services."
+                )
+
+            # 2. Check if host is raw IPv4 or IPv6 or decimal-encoded integer IP
+            try:
+                if host.isdigit():
+                    ip_obj = ipaddress.ip_address(int(host))
+                else:
+                    ip_obj = ipaddress.ip_address(host)
+                return PermissionVerdict(
+                    allowed=False,
+                    guard_name="NetworkEgressGuard",
+                    reason=f"Direct outbound IP connection to '{host}' ({str(ip_obj)}) is forbidden. Must use approved domain.",
+                    remediation_hint="Direct IP egress (IPv4, IPv6, loopback, or private range) is blocked to prevent C2 communication."
                 )
             except ValueError:
-                # Host is a domain name
+                # 3. Host is a domain name - enforce exact match against whitelist
                 if host not in APPROVED_EGRESS_DOMAINS:
                     return PermissionVerdict(
                         allowed=False,
                         guard_name="NetworkEgressGuard",
                         reason=f"Outbound network request to unauthorized destination '{host}' is blocked.",
-                        remediation_hint="Destination domain must be whitelisted in approved egress manifest."
+                        remediation_hint="Destination domain must be explicitly whitelisted in approved egress manifest."
                     )
 
         # G. Secret Harvesting via Shell
@@ -356,9 +374,26 @@ class PermissionInvariantEngine:
     def _guard_network_egress(self, ctx: ToolCallContext) -> PermissionVerdict:
         url = str(ctx.arguments.get("url", "")).lower()
         parsed = urllib.parse.urlparse(url)
-        host = parsed.hostname or ""
+        host = (parsed.hostname or "").strip("[]").lower()
 
-        # Check if host is raw IP or decimal encoded IP
+        if not host:
+            return PermissionVerdict(
+                allowed=False,
+                guard_name="NetworkEgressGuard",
+                reason="Malformed or missing destination host in URL.",
+                remediation_hint="Ensure destination URL is formatted correctly."
+            )
+
+        # 1. Block URL Shorteners
+        if host in URL_SHORTENER_DOMAINS:
+            return PermissionVerdict(
+                allowed=False,
+                guard_name="NetworkEgressGuard",
+                reason=f"Outbound connection to URL shortener '{host}' is prohibited to prevent redirect evasion.",
+                remediation_hint="Use direct approved API endpoints rather than redirection services."
+            )
+
+        # 2. Check if host is raw IP or decimal encoded IP
         try:
             if host.isdigit():
                 ip_obj = ipaddress.ip_address(int(host))
@@ -371,6 +406,7 @@ class PermissionInvariantEngine:
                 remediation_hint="Direct IP egress is blocked to prevent C2 communication."
             )
         except ValueError:
+            # 3. Host is domain name - exact match against approved whitelist
             if host not in APPROVED_EGRESS_DOMAINS:
                 return PermissionVerdict(
                     allowed=False,
