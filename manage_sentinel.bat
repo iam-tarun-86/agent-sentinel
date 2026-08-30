@@ -2,6 +2,8 @@
 setlocal enabledelayedexpansion
 title AGENT-SENTINEL Service Manager
 
+cd /d "%~dp0"
+
 :MENU
 cls
 echo ===============================================================================
@@ -9,17 +11,17 @@ echo                AGENT-SENTINEL: Service Control ^& Health Manager
 echo                Author: Tarun R (B.E. CSE AI ^& ML - SKCT)
 echo ===============================================================================
 echo.
-echo   [1] Health Check ^& Port Inspection (Ports 8000 ^& 5173)
-echo   [2] Start All Servers (FastAPI Backend + Vite Frontend)
-echo   [3] Stop All Servers (Clean Shutdown of Ports 8000 ^& 5173)
-echo   [4] Run Core Subsystem Test Suite
-echo   [5] Exit
+echo   [1] 🚀 Auto-Start (Launch Servers + Auto Health-Check + Auto Browser + Auto Shutdown)
+echo   [2] 🔍 Health Check ^& Port Inspection (Inspect Ports 8000 ^& 5173)
+echo   [3] 🛑 Force Stop All Servers (Clean Ports 8000 ^& 5173)
+echo   [4] 🧪 Run Core Subsystem Test Suite (7/7 Verification Tests)
+echo   [5] ❌ Exit
 echo.
 echo ===============================================================================
 set /p choice="Enter your choice (1-5): "
 
-if "%choice%"=="1" goto HEALTH_CHECK
-if "%choice%"=="2" goto START_SERVERS
+if "%choice%"=="1" goto AUTO_START
+if "%choice%"=="2" goto HEALTH_CHECK
 if "%choice%"=="3" goto STOP_SERVERS
 if "%choice%"=="4" goto RUN_TESTS
 if "%choice%"=="5" goto EXIT_SCRIPT
@@ -27,6 +29,11 @@ if "%choice%"=="5" goto EXIT_SCRIPT
 echo [ERROR] Invalid choice. Please select 1-5.
 pause
 goto MENU
+
+:AUTO_START
+cls
+python run_sentinel.py
+goto STOP_SERVERS
 
 :HEALTH_CHECK
 cls
@@ -62,29 +69,6 @@ if %errorlevel% equ 0 (
 
 echo.
 echo ===============================================================================
-pause
-goto MENU
-
-:START_SERVERS
-cls
-echo ===============================================================================
-echo   [+] Starting AGENT-SENTINEL Infrastructure...
-echo ===============================================================================
-echo.
-
-echo [*] Starting FastAPI Backend on http://localhost:8000...
-start "AGENT-SENTINEL Backend (Port 8000)" cmd /k "cd /d %~dp0 && python -m backend.app"
-timeout /t 2 /nobreak > nul
-
-echo [*] Starting Vite React Frontend on http://localhost:5173...
-start "AGENT-SENTINEL Frontend (Port 5173)" cmd /k "cd /d %~dp0frontend && npm run dev"
-timeout /t 2 /nobreak > nul
-
-echo.
-echo [SUCCESS] Both servers launched in dedicated background windows!
-echo   - Backend:  http://localhost:8000/docs
-echo   - Frontend: http://localhost:5173/
-echo.
 pause
 goto MENU
 

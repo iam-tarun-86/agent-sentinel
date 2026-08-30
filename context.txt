@@ -149,22 +149,34 @@ Design System: Hybrid Duo-Tone (Dark + Light Mix)
 - Strict Rule: 100% silent operation (zero audio click feedback).
 
 --------------------------------------------------------------------------------
-6. RUNNING AND MANAGING THE SYSTEM
+6. RUNNING AND MANAGING THE SYSTEM (AUTOMATIC LIFECYCLE)
 --------------------------------------------------------------------------------
-To manage the system on Windows, run the provided batch script:
-  .\manage_sentinel.bat
+A. 1-Click Fully Automated Launcher (Recommended):
+   Double-click or run:
+     .\run.bat
+   
+   What this does automatically:
+   1. Pre-flight check: Kills any lingering processes on ports 8000 & 5173.
+   2. Launches FastAPI backend and Vite frontend as managed child processes.
+   3. Automatically polls and health-checks endpoints until both are [ONLINE].
+   4. Automatically opens the dashboard in your default browser.
+   5. Supervised Shutdown: When you close the terminal window or press Ctrl+C,
+      it automatically intercepts the exit signal, terminates all child processes,
+      and force-clears ports 8000 and 5173 so zero background processes remain.
 
-Options available in manage_sentinel.bat:
-  [1] Health Check & Port Inspection (Checks port 8000 and 5173 + /health endpoint)
-  [2] Start All Servers (Starts FastAPI Backend on 8000 & Vite Frontend on 5173)
-  [3] Stop All Servers (Cleanly terminates all background processes on 8000 and 5173)
-  [4] Run Core Test Suite (Executes python backend/tests/run_tests.py)
-  [5] Exit
+B. Interactive Service Manager:
+   Run:
+     .\manage_sentinel.bat
+   
+   Options available:
+     [1] 🚀 Auto-Start (Launch Servers + Auto Health-Check + Auto Browser + Auto Shutdown)
+     [2] 🔍 Health Check & Port Inspection (Inspect Ports 8000 & 5173)
+     [3] 🛑 Force Stop All Servers (Clean Ports 8000 & 5173)
+     [4] 🧪 Run Core Subsystem Test Suite (7/7 Verification Tests)
+     [5] ❌ Exit
 
-To manually start servers:
-  Backend:  python -m backend.app (from project root)
-  Frontend: npm run dev (from frontend/ directory)
-
-To manually run tests:
-  python backend/tests/run_tests.py
+C. Manual Developer Commands:
+   - Backend:  python -m backend.app
+   - Frontend: npm run dev (in frontend/ dir)
+   - Tests:    python backend/tests/run_tests.py
 ================================================================================
