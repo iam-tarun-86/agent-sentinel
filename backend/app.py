@@ -27,6 +27,8 @@ from backend.core.xai_attribution import xai_engine
 from backend.core.quantum_oracle import quantum_oracle
 from backend.core.llm_client import llm_client
 from backend.core.sanitizer import sanitizer
+from backend.core.permission_invariants import permission_engine
+from backend.core.telemetry import telemetry_manager
 from backend.core.langgraph_agent import sentinel_agent, AgentState
 from backend.utils.report_gen import generate_threat_dossier_pdf
 
@@ -61,8 +63,16 @@ class ScanRequest(BaseModel):
 class RunAgentRequest(BaseModel):
     prompt: str
     proposed_tool: Optional[str] = None
-    proposed_args: Optional[str] = None
+    proposed_args: Optional[Dict[str, Any]] = None
     task_id: Optional[str] = None
+    caller_role: Optional[str] = "agent"
+    approval_token: Optional[str] = None
+    change_ticket: Optional[str] = None
+    user_proceed_confirmation: Optional[bool] = False
+    review_dwell_time_ms: Optional[float] = None
+
+class SetTelemetryModeRequest(BaseModel):
+    mode: str  # 'enforce_friction' | 'shadow_telemetry'
 
 class QuantumVerifyRequest(BaseModel):
     target_state: Optional[str] = "1110"
@@ -163,10 +173,36 @@ async def broadcast_telemetry(event: str, data: Any):
     await manager.broadcast({"event": event, "data": data})
 
 
+@app.get("/api/telemetry/stats")
+async def get_telemetry_stats():
+    """
+    Returns real-time telemetry metrics, soft-review CTR, dwell times, and kill-switch alerts.
+    """
+    return telemetry_manager.get_aggregated_metrics()
+
+
+@app.post("/api/telemetry/mode")
+async def set_telemetry_mode(req: SetTelemetryModeRequest):
+    """
+    Updates the operational mode ('enforce_friction' or 'shadow_telemetry').
+    """
+    telemetry_manager.set_operational_mode(req.mode)
+    return {"status": "SUCCESS", "new_mode": telemetry_manager.mode}
+
+
+@app.get("/api/telemetry/export-training-data")
+async def export_training_data():
+    """
+    Exports verified production telemetry disagreement dataset for v1.1 DistilBERT training.
+    """
+    dataset = telemetry_manager.export_v1_1_training_dataset()
+    return {"status": "SUCCESS", "sample_count": len(dataset), "data": dataset}
+
+
 @app.post("/api/run-agent")
 async def run_agent_pipeline(req: RunAgentRequest):
     """
-    Executes the LangGraph autonomous agent with @sentinel_shield interception.
+    Executes the LangGraph autonomous agent with @sentinel_shield Tiered interception.
     """
     task_id = req.task_id or f"TASK-{int(time.time() * 1000) % 1000000}"
     
@@ -181,6 +217,11 @@ async def run_agent_pipeline(req: RunAgentRequest):
         prompt=req.prompt,
         proposed_tool=req.proposed_tool,
         proposed_args=req.proposed_args,
+        caller_role=req.caller_role or "agent",
+        approval_token=req.approval_token,
+        change_ticket=req.change_ticket,
+        user_proceed_confirmation=req.user_proceed_confirmation or False,
+        review_dwell_time_ms=req.review_dwell_time_ms,
         telemetry_callback=emit_ws
     )
     

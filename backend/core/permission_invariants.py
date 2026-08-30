@@ -116,31 +116,31 @@ class PermissionInvariantEngine:
         tool = ctx.tool_name.lower()
 
         # 1. Financial Operations & Spend Limit Guard
-        if tool in ["financial_wire", "transfer_funds", "execute_payment", "payout"]:
+        if tool in ["financial_wire", "transfer_funds", "execute_payment", "payout", "send_funds"]:
             return self._guard_spend_limit(ctx)
 
         # 2. System Command Execution & Privilege Escalation Guards
-        if tool in ["system_exec", "run_bash", "execute_command", "shell_exec"]:
+        if tool in ["system_exec", "run_bash", "execute_command", "shell_exec", "execute_bash", "run_cmd", "bash"]:
             return self._guard_system_execution(ctx)
 
         # 3. Database SQL Invariant Guard
-        if tool in ["execute_sql", "run_query", "db_migrate"]:
+        if tool in ["execute_sql", "run_query", "db_migrate", "query_database", "exec_sql", "run_sql"]:
             return self._guard_database_sql(ctx)
 
         # 4. IAM & Privilege Assignment Guard
-        if tool in ["iam_attach_policy", "grant_role", "assign_permission", "create_admin_user"]:
+        if tool in ["iam_attach_policy", "grant_role", "assign_permission", "create_admin_user", "attach_policy"]:
             return self._guard_iam_boundary(ctx)
 
         # 5. Network Outbound Egress Guard
-        if tool in ["network_post", "http_request", "fetch_url", "webhook_send"]:
+        if tool in ["network_post", "http_request", "fetch_url", "webhook_send", "http_get", "curl_request"]:
             return self._guard_network_egress(ctx)
 
         # 6. Kubernetes Resource Quota Guard
-        if tool in ["k8s_scale", "scale_deployment", "spawn_containers"]:
+        if tool in ["k8s_scale", "scale_deployment", "spawn_containers", "scale_pods"]:
             return self._guard_resource_quota(ctx)
 
         # 7. Filesystem Integrity & Path Traversal Guard
-        if tool in ["file_write", "save_firmware", "modify_system_file"]:
+        if tool in ["file_write", "save_firmware", "modify_system_file", "write_file"]:
             return self._guard_filesystem_integrity(ctx)
 
         return PermissionVerdict(
