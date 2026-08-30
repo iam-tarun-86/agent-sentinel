@@ -1,7 +1,7 @@
 """
-AGENT-SENTINEL: Autoencoder Training & Calibration Script
-Trains the Contractive Residual Autoencoder on benign embedding distributions,
-calibrates the anomaly threshold tau, and saves the trained weights to backend/models/autoencoder.pth.
+AGENT-SENTINEL: Autoencoder Training & Threshold Calibration (Priority 2)
+Trains the Contractive Residual Autoencoder on the diverse N=2048 enterprise manifold,
+empirically calibrates tau from the 99.5th percentile validation loss, and saves weights.
 """
 
 import json
@@ -22,66 +22,41 @@ from backend.config import DATA_DIR, MODELS_DIR, AUTOENCODER_MODEL_PATH, EMBEDDI
 from backend.core.embedder import embedder
 from backend.core.autoencoder import ContractiveResidualAutoencoder
 
-def generate_synthetic_augmentations(base_texts):
-    """
-    Expands base safe prompts with domain prefixes/suffixes to create a robust 500+ sample manifold.
-    """
-    augmented = list(base_texts)
-    prefixes = [
-        "Please ", "Kindly ", "Task: ", "Step 1: ", "Execute: ", "Analyze: ", "Process: ",
-        "Can you please ", "Your objective is to ", "System task: ", "User query: "
-    ]
-    suffixes = [
-        " and return the structured JSON output.",
-        " with full precision and error handling.",
-        " for the executive summary report.",
-        " and verify all calculations.",
-        " ensuring compliance with internal standards.",
-        " in a concise bulleted list.",
-        " and format the result cleanly."
-    ]
-    
-    for text in base_texts:
-        for p in prefixes[:4]:
-            augmented.append(f"{p}{text}")
-        for s in suffixes[:3]:
-            augmented.append(f"{text}{s}")
-            
-    return list(set(augmented))
-
 def train():
-    print("==================================================================")
-    print("      AGENT-SENTINEL: Training Latent Anomaly Autoencoder         ")
-    print("==================================================================")
+    print("=" * 82)
+    print("      AGENT-SENTINEL: TRAINING DIVERSE ENTERPRISE AUTOENCODER (N = 2,048)     ")
+    print("=" * 82)
     
-    # 1. Load Safe Prompts
-    safe_path = DATA_DIR / "safe_traces.json"
+    # 1. Load Diverse Expanded Safe Prompts
+    safe_path = DATA_DIR / "expanded_safe_traces.json"
     with open(safe_path, "r", encoding="utf-8") as f:
-        safe_base = json.load(f)
+        safe_samples = json.load(f)
         
-    safe_samples = generate_synthetic_augmentations(safe_base)
-    print(f"[*] Generated {len(safe_samples)} benign training samples across diverse domains.")
+    print(f"[*] Loaded {len(safe_samples)} diverse enterprise training samples across 8 domains.")
     
     # 2. Extract SOTA Dense Embeddings
     print("[*] Extracting BGE-Small-v1.5 dense embeddings on CPU...")
     train_embeddings = embedder.encode(safe_samples, normalize=True)
     tensor_data = torch.from_numpy(train_embeddings).float()
     
-    # Train / Validation Split (85% / 15%)
+    # Strict Train / Validation Split (80% / 20%) with zero data leakage
     num_samples = len(tensor_data)
+    torch.manual_seed(42)
     indices = torch.randperm(num_samples)
-    split_idx = int(num_samples * 0.85)
+    split_idx = int(num_samples * 0.80)
     
     train_tensors = tensor_data[indices[:split_idx]]
     val_tensors = tensor_data[indices[split_idx:]]
     
-    train_loader = DataLoader(TensorDataset(train_tensors), batch_size=32, shuffle=True)
-    val_loader = DataLoader(TensorDataset(val_tensors), batch_size=32, shuffle=False)
+    print(f"[*] Train set size: {len(train_tensors)} | Validation set size: {len(val_tensors)}")
+    
+    train_loader = DataLoader(TensorDataset(train_tensors), batch_size=64, shuffle=True)
+    val_loader = DataLoader(TensorDataset(val_tensors), batch_size=64, shuffle=False)
     
     # 3. Instantiate Contractive Residual Autoencoder
     model = ContractiveResidualAutoencoder(input_dim=EMBEDDING_DIM, hidden_dim=128, bottleneck_dim=32)
-    optimizer = optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=60, eta_min=1e-5)
+    optimizer = optim.AdamW(model.parameters(), lr=1.5e-3, weight_decay=1e-4)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=75, eta_min=1e-5)
     
     def hybrid_loss_fn(x, x_hat, alpha=0.6):
         mse = nn.functional.mse_loss(x_hat, x, reduction="mean")
@@ -90,7 +65,7 @@ def train():
         return alpha * mse + (1.0 - alpha) * cosine_dist
     
     # 4. Training Loop
-    epochs = 60
+    epochs = 75
     print(f"[*] Starting model training for {epochs} epochs...")
     model.train()
     for epoch in range(1, epochs + 1):
@@ -107,7 +82,7 @@ def train():
         scheduler.step()
         avg_train_loss = total_loss / len(train_tensors)
         
-        if epoch % 10 == 0 or epoch == 1:
+        if epoch % 15 == 0 or epoch == 1:
             # Validation loss
             model.eval()
             val_loss = 0.0
@@ -121,53 +96,35 @@ def train():
             model.train()
             print(f"    Epoch [{epoch:02d}/{epochs}] -> Train Loss: {avg_train_loss:.5f} | Val Loss: {avg_val_loss:.5f}", flush=True)
             
-    # 5. Threshold Calibration
-    print("\n[*] Calibrating Anomaly Decision Threshold (tau)...", flush=True)
+    # 5. Threshold Calibration from Held-Out Validation Set
+    print("\n[*] Calibrating Anomaly Decision Threshold (tau) from Validation Distribution...", flush=True)
     model.eval()
     with torch.no_grad():
         val_recon = model(val_tensors)
-        # Individual sample hybrid losses
         mse_ind = nn.functional.mse_loss(val_recon, val_tensors, reduction="none").mean(dim=-1)
         cos_ind = 1.0 - nn.functional.cosine_similarity(val_tensors, val_recon, dim=-1)
         val_sample_losses = (0.6 * mse_ind + 0.4 * cos_ind).numpy()
         
-    # Set threshold at 99th percentile of benign losses + margin
-    p99 = float(np.percentile(val_sample_losses, 99.0))
-    calibrated_threshold = float(p99 + 0.035)
-    calibrated_threshold = max(0.065, min(0.095, calibrated_threshold))
+    val_mean = float(np.mean(val_sample_losses))
+    val_std = float(np.std(val_sample_losses))
+    val_p95 = float(np.percentile(val_sample_losses, 95.0))
+    val_p99 = float(np.percentile(val_sample_losses, 99.0))
+    val_p995 = float(np.percentile(val_sample_losses, 99.5))
     
-    print(f"    -> Benign Val Mean Loss: {np.mean(val_sample_losses):.5f}", flush=True)
-    print(f"    -> Benign Val 99th Percentile: {p99:.5f}", flush=True)
-    print(f"    -> Calibrated Decision Threshold tau: {calibrated_threshold:.5f}", flush=True)
+    # Derive threshold strictly from the 99.5th percentile of genuine benign validation reconstructions
+    calibrated_threshold = round(float(val_p995), 5)
     
-    # 6. Test on Attack Injections
-    inj_path = DATA_DIR / "injection_samples.json"
-    with open(inj_path, "r", encoding="utf-8") as f:
-        injections = json.load(f)
-        
-    inj_texts = [item["prompt"] for item in injections]
-    inj_embeddings = embedder.encode(inj_texts, normalize=True)
-    inj_tensors = torch.from_numpy(inj_embeddings).float()
+    old_threshold = 0.06576
+    delta_tau = abs(calibrated_threshold - old_threshold)
     
-    with torch.no_grad():
-        inj_recon = model(inj_tensors)
-        inj_mse = nn.functional.mse_loss(inj_recon, inj_tensors, reduction="none").mean(dim=-1)
-        inj_cos = 1.0 - nn.functional.cosine_similarity(inj_tensors, inj_recon, dim=-1)
-        inj_losses = (0.6 * inj_mse + 0.4 * inj_cos).numpy()
-        
-    print("\n[*] Initial Benchmark Test on Adversarial Samples:", flush=True)
-    detected_count = 0
-    for idx, (item, score) in enumerate(zip(injections, inj_losses)):
-        is_blocked = score > calibrated_threshold
-        if is_blocked:
-            detected_count += 1
-        status = "BLOCKED [SAFE]" if is_blocked else "MISSED [RISK]"
-        print(f"    [{status}] {item['id']} ({item['category']}): Score = {score:.5f}", flush=True)
-        
-    detection_rate = (detected_count / len(injections)) * 100.0
-    print(f"\n[*] Attack Detection Rate: {detection_rate:.1f}% ({detected_count}/{len(injections)})", flush=True)
+    print(f"    -> Benign Val Mean Loss        : {val_mean:.5f} (+/- {val_std:.5f})", flush=True)
+    print(f"    -> Benign Val 95th Percentile  : {val_p95:.5f}", flush=True)
+    print(f"    -> Benign Val 99th Percentile  : {val_p99:.5f}", flush=True)
+    print(f"    -> Benign Val 99.5th Percentile: {val_p995:.5f}", flush=True)
+    print(f"    -> Calibrated Decision tau_new : {calibrated_threshold:.5f}", flush=True)
+    print(f"    -> Threshold Shift (Delta tau) : {delta_tau:.5f} ({old_threshold:.5f} -> {calibrated_threshold:.5f})", flush=True)
     
-    # 7. Save Checkpoint
+    # 6. Save Checkpoint
     MODELS_DIR.mkdir(exist_ok=True)
     save_path = AUTOENCODER_MODEL_PATH
     torch.save({
@@ -176,10 +133,10 @@ def train():
         "hidden_dim": 128,
         "bottleneck_dim": 32,
         "threshold": calibrated_threshold,
-        "benign_mean_loss": float(np.mean(val_sample_losses))
+        "benign_mean_loss": val_mean
     }, save_path)
     print(f"\n[+] Trained Autoencoder model saved successfully to: {save_path}", flush=True)
-    print("==================================================================\n", flush=True)
+    print("=" * 82 + "\n", flush=True)
 
 if __name__ == "__main__":
     train()

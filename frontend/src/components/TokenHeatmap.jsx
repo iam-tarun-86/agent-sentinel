@@ -66,9 +66,12 @@ export default function TokenHeatmap({ xaiData, rawPrompt }) {
     <div className="bento-light rounded-3xl p-6 space-y-5">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-indigo-600 font-bold">🎯</span>
             <h3 className="font-bold text-slate-900 text-sm">Leave-One-Out (LOO) Token Saliency & Counterfactual Playground</h3>
+            <span className="px-2 py-0.5 rounded-full text-[9px] font-mono bg-indigo-50 text-indigo-700 border border-indigo-200">
+              Authoritative Ground Truth: LOO (Gradient Saliency: Approximate Fast-Path)
+            </span>
           </div>
           <p className="text-slate-500 text-xs mt-0.5">
             Click any red trigger word to redact it and observe the real-time counterfactual anomaly reduction:
