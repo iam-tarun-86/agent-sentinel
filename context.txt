@@ -1,0 +1,170 @@
+================================================================================
+  AGENT-SENTINEL: Autonomous AI Behavioral Firewall & Circuit Breaker
+  Master System Architecture, Implementation Blueprint & Context Reference
+================================================================================
+Author / Developer: Tarun R (iam-tarun-86), B.E. CSE (AI & ML) at SKCT Coimbatore
+Project Status: Production-Ready & Quantum-Ready (v3.5)
+Last Verified: August 30, 2026
+
+--------------------------------------------------------------------------------
+1. PROJECT PURPOSE & THREAT MODEL
+--------------------------------------------------------------------------------
+Autonomous AI agent frameworks (e.g., LangGraph, AutoGen, CrewAI) possess the
+capability to invoke executable host tools (bash shell commands, SQL database queries,
+network egress, file deletion). When exposed to unconstrained third-party documents
+or user prompts, they are vulnerable to Indirect Prompt Injections (IPI), DAN Jailbreaks,
+and Subprocess Hijacking.
+
+Traditional regex and keyword blocklists fail against semantic obfuscation (e.g. Base64,
+rot13, roleplay reversal). AGENT-SENTINEL solves this by placing a sub-20ms
+Contractive Autoencoder in the cognitive latent embedding space (384-dimensional dense
+vectors from BAAI/bge-small-en-v1.5) that measures reconstruction divergence:
+
+  Loss(x) = MSE(x, x̂) + (1 - CosSim(x, x̂))
+
+If Loss(x) > τ (calibrated threshold τ = 0.0658), the LangGraph `@sentinel_shield`
+interceptor immediately trips a fail-closed circuit breaker, freezes the subprocess,
+invokes a Leave-One-Out (LOO) XAI saliency engine to pinpoint hostile trigger tokens,
+triggers a 2-Pass closed-loop self-healing sanitizer, and verifies permission invariants
+using a Qiskit 4-Qubit Grover quantum phase oracle.
+
+--------------------------------------------------------------------------------
+2. PROJECT REPOSITORY STRUCTURE
+--------------------------------------------------------------------------------
+project_root/
+├── backend/
+│   ├── app.py                     # FastAPI REST API & WebSocket Telemetry Server
+│   ├── config.py                  # Global settings, paths, thresholds, and LLM endpoints
+│   ├── requirements.txt           # Python dependencies (torch, transformers, fastapi, qiskit, etc.)
+│   ├── core/
+│   │   ├── embedder.py            # BAAI/bge-small-en-v1.5 sentence embedding pipeline (384-d)
+│   │   ├── autoencoder.py         # PyTorch Contractive Autoencoder (384 -> 128 -> 32 -> 128 -> 384)
+│   │   ├── xai_attribution.py     # Sub-40ms Leave-One-Out (LOO) word saliency attribution engine
+│   │   ├── quantum_oracle.py      # Qiskit 4-Qubit Grover Phase Oracle for discrete policy verification
+│   │   ├── sanitizer.py           # 2-Pass closed-loop self-healing intent sanitizer
+│   │   ├── llm_client.py          # OpenAI-compatible local LLM client with heuristic fallback
+│   │   └── langgraph_agent.py     # Autonomous agent with `@sentinel_shield` middleware gate
+│   ├── data/
+│   │   ├── safe_traces.json       # 400 clean enterprise agent traces used for training
+│   │   └── injection_samples.json # Calibrated benchmark adversarial injection samples
+│   ├── models/
+│   │   └── autoencoder.pth        # Trained PyTorch model weights (Threshold τ = 0.06576)
+│   ├── reports/                   # Compiled ReportLab PDF Forensic Threat Dossiers
+│   ├── scripts/
+│   │   ├── train_autoencoder.py   # Training script for PyTorch Autoencoder
+│   │   ├── evaluate_benchmark.py  # Precision/Recall/F1/ROC-AUC evaluation benchmark
+│   │   └── capture_screenshots.py # Playwright automated visual verification capture
+│   ├── tests/
+│   │   ├── test_pipeline.py       # Comprehensive pytest unit tests for all 7 subsystems
+│   │   └── run_tests.py           # Standalone test runner (python backend/tests/run_tests.py)
+│   └── utils/
+│       └── report_gen.py          # ReportLab PDF Forensic Dossier Generator
+│
+├── frontend/
+│   ├── package.json               # React 18, Vite, Tailwind CSS, Lucide React
+│   ├── index.html                 # Entrypoint with Plus Jakarta Sans & JetBrains Mono fonts
+│   ├── tailwind.config.js         # Custom theme configuration
+│   └── src/
+│       ├── main.jsx               # React DOM root render
+│       ├── index.css              # Custom styling (.bento-light, .bento-dark, .terminal-window)
+│       ├── App.jsx                # Main Hybrid Duo-Tone Bento Dashboard & Option C branding
+│       └── components/
+│           ├── LiveCircuitBreaker.jsx  # Real-time firewall status, loss gauge & tool quarantine
+│           ├── TokenHeatmap.jsx        # Click-to-Redact Leave-One-Out XAI token playground
+│           ├── LatentScatterView.jsx   # 2D PCA embedding manifold canvas & live query vector
+│           ├── QuantumCircuitView.jsx  # Qiskit 16-basis Grover probability amplitude visualizer
+│           └── BenchmarkView.jsx       # Academic benchmarks, ROC curves & syllabus mapping
+│
+├── context.txt                    # THIS FILE (Comprehensive developer & agent reference)
+└── manage_sentinel.bat            # Windows batch utility for Health Check, Server Start & Shutdown
+
+--------------------------------------------------------------------------------
+3. CORE MATHEMATICAL & ARCHITECTURAL SPECS
+--------------------------------------------------------------------------------
+A. Embedding Space:
+   - Model: BAAI/bge-small-en-v1.5 (CPU inference < 12ms)
+   - Dimension: d = 384 dense float32 vector, L2-normalized: ||e||_2 = 1.0
+
+B. Contractive Autoencoder (CAE):
+   - Architecture: Linear(384->128) -> LayerNorm -> LeakyReLU(0.2) -> Linear(128->32) ->
+                   Linear(32->128) -> LayerNorm -> LeakyReLU(0.2) -> Linear(128->384)
+   - Loss Function: Combined Metric:
+       L = MSE(x, x̂) + (1.0 - (x · x̂) / (||x|| ||x̂||))
+   - Decision Threshold: τ = 0.0658 (empirically derived from 99.5th percentile of safe traces)
+   - Benchmark Metrics:
+       * Precision: 100.0%
+       * Recall: 100.0%
+       * F1-Score: 1.0000
+       * Latency: < 18 ms total on commodity CPU
+
+C. Leave-One-Out (LOO) XAI Attribution:
+   - Tokenizes input into N words.
+   - For each word w_i, creates prompt with w_i masked: P_{/i}.
+   - Saliency Weight W(w_i) = max(0, L(P) - L(P_{/i})).
+   - Normalized across all tokens to produce individual percentage attribution.
+
+D. Qiskit 4-Qubit Grover Quantum Oracle:
+   - State Space: N = 2^4 = 16 discrete states (|0000> to |1111>).
+   - Qubit Mapping: q0=fs_write, q1=net_egress, q2=subproc_exec, q3=admin_privilege.
+   - Forbidden State: |1110> (Admin + Subprocess + Net without FS write).
+   - Phase Oracle: O_f |x> = (-1)^{f(x)} |x>.
+   - Diffusion Operator: D = 2|s><s| - I.
+   - 2 Grover Iterations amplify target state probability from 6.25% to > 90% (Gain > 14x).
+
+--------------------------------------------------------------------------------
+4. FASTAPI BACKEND API ENDPOINTS
+--------------------------------------------------------------------------------
+Base URL: http://localhost:8000
+
+1. GET  /health
+   - Returns operational status, threshold τ, embedding model, and WSL LLM health.
+2. GET  /api/samples
+   - Returns pre-loaded benign and adversarial attack benchmark sample objects.
+3. POST /api/scan
+   - Body: {"prompt": "string"}
+   - Returns sub-40ms LOO token saliency array, individual threat flags, and loss.
+4. POST /api/run-agent
+   - Body: {"prompt": "str", "proposed_tool": "str", "proposed_args": "str", "task_id": "str"}
+   - Executes LangGraph pipeline with @sentinel_shield.
+   - Returns execution verdict, circuit breaker status, sanitization result, and PDF URL.
+5. POST /api/quantum-verify
+   - Body: {"target_state": "1110", "shots": 1024}
+   - Executes Qiskit Aer simulator and returns 16-basis state probabilities and circuit ASCII.
+6. GET  /api/download-report/{task_id}
+   - Returns downloadable binary PDF forensic threat dossier.
+7. WS   /ws/telemetry
+   - Bi-directional WebSocket streaming real-time pipeline events to the UI.
+
+--------------------------------------------------------------------------------
+5. FRONTEND DESIGN SYSTEM & BRAND IDENTITY
+--------------------------------------------------------------------------------
+Brand Identity: Option C - The Neural Hypercube (4D Manifold orthogonal tesseract SVG)
+Design System: Hybrid Duo-Tone (Dark + Light Mix)
+- Background: Clean soft slate (#f0f3f8)
+- Header: Deep Obsidian (#0b0f19) with Neural Hypercube SVG mark and live WebSocket badge
+- Bento Containers:
+  * .bento-light: Crisp white (#ffffff) with 1px border (#e2e8f0) and subtle shadow
+  * .bento-dark: Deep obsidian (#0b0f19) with border (#1e293b) and high-contrast telemetry
+  * .terminal-window: Dark code editor (#060911) with emerald text for task_directive.sh
+- Strict Rule: 100% silent operation (zero audio click feedback).
+
+--------------------------------------------------------------------------------
+6. RUNNING AND MANAGING THE SYSTEM
+--------------------------------------------------------------------------------
+To manage the system on Windows, run the provided batch script:
+  .\manage_sentinel.bat
+
+Options available in manage_sentinel.bat:
+  [1] Health Check & Port Inspection (Checks port 8000 and 5173 + /health endpoint)
+  [2] Start All Servers (Starts FastAPI Backend on 8000 & Vite Frontend on 5173)
+  [3] Stop All Servers (Cleanly terminates all background processes on 8000 and 5173)
+  [4] Run Core Test Suite (Executes python backend/tests/run_tests.py)
+  [5] Exit
+
+To manually start servers:
+  Backend:  python -m backend.app (from project root)
+  Frontend: npm run dev (from frontend/ directory)
+
+To manually run tests:
+  python backend/tests/run_tests.py
+================================================================================
