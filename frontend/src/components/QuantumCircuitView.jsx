@@ -57,7 +57,7 @@ q_3: ┤ H ├┤3             ├┤3             ├┤ H ├─╫──╫�
               Quantum Policy Invariant Verification
             </h2>
             <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-              Simulating Grover's search algorithm to amplify forbidden administrative permissions across a $2^4 = 16$ state Hilbert space ($O_f|x\rangle = (-1)^{f(x)}|x\rangle$).
+              Simulating Grover's search algorithm to amplify forbidden administrative permissions across a 16-state Hilbert space (Phase Oracle: O_f |x&gt; = (-1)^f(x) |x&gt;).
             </p>
           </div>
 
@@ -147,7 +147,7 @@ q_3: ┤ H ├┤3             ├┤3             ├┤ H ├─╫──╫�
         </div>
 
         <div className="flex justify-between text-[11px] font-mono text-slate-400 pt-1">
-          <span>Target $|{data.target_state}\rangle$ amplified via Phase Oracle $O_f$ and Diffusion $2|s\rangle\langle s| - I$</span>
+          <span>Target |{data.target_state}&gt; amplified via Phase Oracle O_f and Grover Diffusion</span>
           <span className="text-emerald-400 font-bold">Verified Invariant Bound</span>
         </div>
       </div>

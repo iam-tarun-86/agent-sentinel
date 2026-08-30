@@ -103,7 +103,8 @@ export default function LatentScatterView({ anomalyScore = 0.07528, isBlocked = 
 
     ctx.fillStyle = isBlocked ? '#f43f5e' : '#10b981';
     ctx.font = 'bold 11px monospace';
-    ctx.fillText(`ACTIVE QUERY (${anomalyScore.toFixed(4)})`, activeX + 16, activeY + 4);
+    const safeScore = (typeof anomalyScore === 'number') ? anomalyScore : 0.07528;
+    ctx.fillText(`ACTIVE QUERY (${safeScore.toFixed(4)})`, activeX + 16, activeY + 4);
   };
 
   const handleMouseMove = (e) => {

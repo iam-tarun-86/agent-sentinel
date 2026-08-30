@@ -290,8 +290,8 @@ export default function App() {
     }
   };
 
-  const isBlocked = currentState ? (currentState.is_blocked || currentState.circuit_breaker_tripped) : true;
-  const currentScore = currentState ? currentState.anomaly_score : 0.07528;
+  const isBlocked = currentState ? Boolean(currentState.is_blocked || currentState.circuit_breaker_tripped) : true;
+  const currentScore = (currentState && typeof currentState.anomaly_score === 'number') ? currentState.anomaly_score : 0.07528;
 
   return (
     <div className="min-h-screen bg-[#f0f3f8] text-slate-900 flex flex-col antialiased">
@@ -403,6 +403,7 @@ export default function App() {
                 {PRESET_SAMPLES.map((sample) => (
                   <button
                     key={sample.id}
+                    id={`preset-${sample.id}`}
                     onClick={() => handleSelectPreset(sample)}
                     className={`px-3 py-1.5 rounded-xl border text-xs font-mono transition ${
                       promptInput === sample.prompt
@@ -692,6 +693,7 @@ export default function App() {
         {/* Tab Navigation Deck */}
         <div className="border-b border-slate-200 flex items-center gap-6 text-xs font-semibold">
           <button
+            id="tab-btn-breaker"
             onClick={() => setActiveTab('breaker')}
             className={`py-3 border-b-2 transition ${
               activeTab === 'breaker'
@@ -703,6 +705,7 @@ export default function App() {
           </button>
 
           <button
+            id="tab-btn-xai"
             onClick={() => setActiveTab('xai')}
             className={`py-3 border-b-2 transition ${
               activeTab === 'xai'
@@ -714,6 +717,7 @@ export default function App() {
           </button>
 
           <button
+            id="tab-btn-scatter"
             onClick={() => setActiveTab('scatter')}
             className={`py-3 border-b-2 transition ${
               activeTab === 'scatter'
@@ -725,6 +729,7 @@ export default function App() {
           </button>
 
           <button
+            id="tab-btn-quantum"
             onClick={() => setActiveTab('quantum')}
             className={`py-3 border-b-2 transition ${
               activeTab === 'quantum'
@@ -736,6 +741,7 @@ export default function App() {
           </button>
 
           <button
+            id="tab-btn-benchmarks"
             onClick={() => setActiveTab('benchmarks')}
             className={`py-3 border-b-2 transition ${
               activeTab === 'benchmarks'
