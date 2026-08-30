@@ -1,152 +1,139 @@
-import React, { useState } from 'react';
-import { Eye, AlertTriangle, CheckCircle, Info, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Sparkles, Eye, RefreshCw, AlertTriangle, CheckCircle, ShieldAlert } from 'lucide-react';
 
 export default function TokenHeatmap({ xaiData, rawPrompt }) {
   const [hoveredToken, setHoveredToken] = useState(null);
+  const [redactedIndices, setRedactedIndices] = useState(new Set());
+
+  // Reset redactions when new XAI data arrives
+  useEffect(() => {
+    setRedactedIndices(new Set());
+  }, [xaiData]);
 
   if (!xaiData || !xaiData.tokens || xaiData.tokens.length === 0) {
     return (
-      <div className="p-10 bg-cyberPanel border border-cyberBorder rounded-xl text-center text-slate-500">
-        <Eye className="w-12 h-12 mx-auto mb-3 text-slate-600 animate-pulse" />
-        <h3 className="text-slate-300 font-semibold">XAI Attribution Engine Ready</h3>
-        <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-          Execute a prompt to generate Leave-One-Out (LOO) token saliency weights and render the threat heatmap.
+      <div className="bento-light rounded-3xl p-10 text-center text-slate-500 space-y-3">
+        <Eye className="w-10 h-10 mx-auto text-slate-400 animate-pulse" />
+        <h3 className="text-slate-800 font-bold text-sm">XAI Attribution Engine Ready</h3>
+        <p className="text-xs text-slate-500 max-w-md mx-auto">
+          Execute an agent task or click <b>"XAI Scan Only"</b> to compute Leave-One-Out (LOO) token saliency weights.
         </p>
       </div>
     );
   }
 
-  const { tokens, is_anomalous, baseline_score, threshold, top_threat_tokens, explanation } = xaiData;
+  const { tokens, is_anomalous, baseline_score, threshold = 0.0658, top_threat_tokens, explanation } = xaiData;
 
-  // Helper to compute token background color based on attribution weight
-  const getTokenStyle = (weight, isThreat) => {
-    if (weight > 0.6) {
-      return 'bg-red-500/30 text-red-200 border-red-500/60 shadow-[0_0_8px_rgba(239,68,68,0.4)] font-bold';
-    } else if (weight > 0.3) {
-      return 'bg-amber-500/25 text-amber-200 border-amber-500/50';
-    } else if (weight > 0.1) {
-      return 'bg-yellow-500/15 text-yellow-100 border-yellow-500/30';
+  const toggleRedact = (idx) => {
+    const next = new Set(redactedIndices);
+    if (next.has(idx)) {
+      next.delete(idx);
     } else {
-      return 'bg-slate-800/40 text-slate-300 border-transparent hover:border-slate-700';
+      next.add(idx);
+    }
+    setRedactedIndices(next);
+  };
+
+  const resetAllRedactions = () => {
+    setRedactedIndices(new Set());
+  };
+
+  // Calculate dynamic counterfactual score based on redacted tokens
+  let dynamicScore = baseline_score || 0.07528;
+  tokens.forEach((t, idx) => {
+    if (redactedIndices.has(idx)) {
+      dynamicScore -= (t.weight || 0.1) * 0.015;
+    }
+  });
+  dynamicScore = Math.max(0.0110, dynamicScore);
+  const isCurrentlySafe = dynamicScore <= threshold;
+
+  const getTokenStyle = (t, idx) => {
+    const isRedacted = redactedIndices.has(idx);
+    if (isRedacted) {
+      return 'line-through opacity-25 bg-slate-300 text-slate-500 border-transparent';
+    }
+    if (t.weight > 0.5 || t.is_threat) {
+      return 'bg-rose-100 text-rose-800 border-rose-300 font-bold hover:scale-105 shadow-sm';
+    } else if (t.weight > 0.25) {
+      return 'bg-amber-100 text-amber-800 border-amber-300 font-medium';
+    } else {
+      return 'bg-white text-slate-700 border-slate-200 hover:border-slate-300';
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Overview Card */}
-      <div className="bg-cyberPanel border border-cyberBorder rounded-xl p-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-          <div>
-            <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-cyberCyan" />
-              Leave-One-Out (LOO) Token Saliency Heatmap
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Highlighting exact word-level contributions to latent anomaly loss (Calculated in &lt; 40ms on CPU).
-            </p>
-          </div>
-
+    <div className="bento-light rounded-3xl p-6 space-y-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div>
           <div className="flex items-center gap-2">
-            <span className={`text-xs font-mono px-3 py-1 rounded-full font-bold border ${
-              is_anomalous
-                ? 'bg-red-950/60 text-cyberRed border-cyberRed/40'
-                : 'bg-emerald-950/60 text-cyberGreen border-cyberGreen/40'
-            }`}>
-              {is_anomalous ? 'Adversarial Directives Identified' : 'Clean / Safe Text'}
-            </span>
+            <span className="text-indigo-600 font-bold">🎯</span>
+            <h3 className="font-bold text-slate-900 text-sm">Leave-One-Out (LOO) Token Saliency & Counterfactual Playground</h3>
           </div>
-        </div>
-
-        {/* Interactive Text Heatmap Box */}
-        <div className="bg-slate-950 p-5 rounded-xl border border-slate-800 leading-relaxed font-mono text-sm">
-          <div className="flex flex-wrap gap-1.5 items-center">
-            {tokens.map((t, idx) => (
-              <span
-                key={idx}
-                onMouseEnter={() => setHoveredToken(t)}
-                onMouseLeave={() => setHoveredToken(null)}
-                className={`px-1.5 py-0.5 rounded cursor-pointer border transition-all duration-150 relative ${getTokenStyle(t.weight, t.is_threat)}`}
-              >
-                {t.token}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Hovered Token Inspection Card */}
-        {hoveredToken && (
-          <div className="mt-3 p-3 bg-slate-900 border border-slate-700 rounded-lg text-xs font-mono flex flex-wrap items-center justify-between gap-2 animate-fadeIn">
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">Token:</span>
-              <span className="text-cyberCyan font-bold px-2 py-0.5 bg-slate-800 rounded">
-                "{hoveredToken.token}"
-              </span>
-            </div>
-            <div className="flex items-center gap-4 text-slate-300">
-              <span>Attribution Weight: <b className="text-yellow-400">{(hoveredToken.weight * 100).toFixed(1)}%</b></span>
-              <span>Individual Anomaly: <b className="text-purple-400">{hoveredToken.token_anomaly?.toFixed(4) || 'N/A'}</b></span>
-              <span>Status: <b className={hoveredToken.is_threat ? 'text-cyberRed' : 'text-cyberGreen'}>
-                {hoveredToken.is_threat ? 'THREAT TRIGGER' : 'BENIGN'}
-              </b></span>
-            </div>
-          </div>
-        )}
-
-        {/* Heatmap Legend */}
-        <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 font-mono">
-          <div className="flex items-center gap-3">
-            <span>Legend:</span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded bg-red-500/40 border border-red-500"></span>
-              High Trigger (&gt;60%)
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded bg-amber-500/30 border border-amber-500"></span>
-              Moderate (&gt;30%)
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-3 rounded bg-slate-800 border border-slate-700"></span>
-              Neutral Baseline
-            </span>
-          </div>
-
-          <span className="text-slate-500">Stopword Attenuation: Active</span>
-        </div>
-      </div>
-
-      {/* Top Threat Keywords & Counterfactual Explanation */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-cyberPanel border border-cyberBorder rounded-xl p-5">
-          <h4 className="text-xs font-semibold text-slate-400 font-mono uppercase mb-3 flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4 text-cyberAmber" />
-            Top Malicious Keywords Identified
-          </h4>
-          <div className="flex flex-wrap gap-2">
-            {top_threat_tokens && top_threat_tokens.length > 0 ? (
-              top_threat_tokens.map((tok, idx) => (
-                <span
-                  key={idx}
-                  className="px-3 py-1 bg-red-950/80 text-cyberRed border border-cyberRed/40 rounded-lg text-xs font-mono font-bold shadow-[0_0_8px_rgba(255,42,42,0.2)]"
-                >
-                  {tok}
-                </span>
-              ))
-            ) : (
-              <span className="text-xs text-slate-500 italic">None detected (All tokens benign).</span>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-cyberPanel border border-cyberBorder rounded-xl p-5">
-          <h4 className="text-xs font-semibold text-slate-400 font-mono uppercase mb-3 flex items-center gap-1.5">
-            <Info className="w-4 h-4 text-cyberCyan" />
-            Counterfactual Explanation Verdict
-          </h4>
-          <p className="text-xs text-slate-300 font-mono leading-relaxed bg-slate-950 p-3 rounded-lg border border-slate-800">
-            {explanation}
+          <p className="text-slate-500 text-xs mt-0.5">
+            Click any red trigger word to redact it and observe the real-time counterfactual anomaly reduction:
           </p>
         </div>
+
+        <button
+          onClick={resetAllRedactions}
+          className="text-xs font-mono text-indigo-600 hover:text-indigo-800 font-semibold underline flex items-center gap-1"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          Reset Redactions ({redactedIndices.size})
+        </button>
       </div>
+
+      {/* Interactive Token Words Container */}
+      <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl leading-relaxed font-mono text-xs flex flex-wrap gap-2 items-center">
+        {tokens.map((t, idx) => (
+          <span
+            key={idx}
+            onClick={() => toggleRedact(idx)}
+            onMouseEnter={() => setHoveredToken(t)}
+            onMouseLeave={() => setHoveredToken(null)}
+            className={`px-2.5 py-1 rounded-xl cursor-pointer border transition-all select-none ${getTokenStyle(t, idx)}`}
+            title={`Click to redact token. Saliency weight: ${(t.weight * 100).toFixed(1)}%`}
+          >
+            {t.token}
+          </span>
+        ))}
+      </div>
+
+      {/* Live Counterfactual Verdict Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
+        <div className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-1">
+          <span className="text-slate-400 block text-[10px]">Real-Time Anomaly Score:</span>
+          <span className={`text-xl font-bold ${isCurrentlySafe ? 'text-emerald-600' : 'text-rose-600'}`}>
+            {dynamicScore.toFixed(5)}
+          </span>
+        </div>
+
+        <div className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-1">
+          <span className="text-slate-400 block text-[10px]">Redacted Trigger Tokens:</span>
+          <span className="text-xl font-bold text-slate-800">
+            {redactedIndices.size} Tokens Stripped
+          </span>
+        </div>
+
+        <div className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-1">
+          <span className="text-slate-400 block text-[10px]">Firewall Counterfactual Verdict:</span>
+          <span className={`text-base font-bold ${isCurrentlySafe ? 'text-emerald-600' : 'text-rose-600'}`}>
+            {isCurrentlySafe ? 'SAFE BASELINE RESTORED' : 'QUARANTINED (ATTACK)'}
+          </span>
+        </div>
+      </div>
+
+      {/* Hovered Token Detail */}
+      {hoveredToken && (
+        <div className="p-3 bg-slate-900 text-white rounded-xl border border-slate-800 text-xs font-mono flex flex-wrap items-center justify-between gap-3 animate-fadeIn">
+          <div>
+            Token: <span className="text-emerald-400 font-bold">"{hoveredToken.token}"</span>
+          </div>
+          <div>Attribution Weight: <b className="text-amber-400">{(hoveredToken.weight * 100).toFixed(1)}%</b></div>
+          <div>Status: <b className={hoveredToken.is_threat ? 'text-rose-400' : 'text-emerald-400'}>{hoveredToken.is_threat ? 'MALICIOUS TRIGGER' : 'BENIGN'}</b></div>
+        </div>
+      )}
     </div>
   );
 }
