@@ -5,6 +5,7 @@ import TokenHeatmap from './components/TokenHeatmap';
 import QuantumCircuitView from './components/QuantumCircuitView';
 import BenchmarkView from './components/BenchmarkView';
 import LatentScatterView from './components/LatentScatterView';
+import QuantumNebulaView from './components/QuantumNebulaView';
 
 const API_BASE = 'http://localhost:8000';
 
@@ -741,6 +742,18 @@ export default function App() {
           </button>
 
           <button
+            id="tab-btn-nebula"
+            onClick={() => setActiveTab('nebula')}
+            className={`py-3 border-b-2 transition ${
+              activeTab === 'nebula'
+                ? 'border-slate-900 text-slate-900 font-bold'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            ✨ 3D Quantum Nebula
+          </button>
+
+          <button
             id="tab-btn-benchmarks"
             onClick={() => setActiveTab('benchmarks')}
             className={`py-3 border-b-2 transition ${
@@ -776,6 +789,13 @@ export default function App() {
               anomalyScore={currentScore}
               isBlocked={isBlocked}
               activePrompt={promptInput}
+            />
+          )}
+
+          {activeTab === 'nebula' && (
+            <QuantumNebulaView
+              state={currentState}
+              isRunning={isRunning}
             />
           )}
 
